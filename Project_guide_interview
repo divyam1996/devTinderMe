@@ -1,0 +1,516 @@
+# Project Interview Guide: NPMD / SPCM Insights
+
+## 1. 60-second project introduction
+
+> “I worked on a React and TypeScript enterprise microfrontend for private-market analytics. The application provides an overview dashboard, report-building workflow, report library, user management, and client administration.
+>
+> It uses Vite, React 18, Redux Toolkit, Apollo GraphQL, and both REST and GraphQL APIs. It is built as a Single-SPA microfrontend, so it can run independently or integrate with the root application.
+>
+> I have worked on responsive layouts, reusable components, Highcharts visualizations, Kendo grids, dark-mode support, role guards, loading and error states, Excel exports, and unit testing.”
+
+This is a **frontend-heavy React project**, not a Node/Mongo MERN application.
+
+## 2. How the application is structured
+
+### Root application setup
+
+`App.tsx` is the application provider:
+
+- Provides Redux with `<Provider>`
+- Provides Apollo with `<ApolloProvider>`
+- Initializes theme state
+- Stores authentication information in Redux
+- Receives selected-client and access-token changes through an event bus
+- Applies the selected theme to Highcharts
+- Provides routing and toast notifications
+
+The application supports root-app integration:
+
+- `NPMDCore.tsx` exposes Single-SPA lifecycle methods: `bootstrap`, `mount`, and `unmount`
+- `main.tsx` supports standalone development
+- Vite generates the `NPMDCore.js` microfrontend entry
+- `Router.tsx` defines routes and route-level guards
+
+### Page structure
+
+The main routes are:
+
+- `/spcm-core` — analytics overview
+- `/spcm-core/data-explorer` — report configuration and preview
+- `/spcm-core/my-reports` — saved report library
+- `/spcm-core/manage-users` — user management
+- `/spcm-core/client-environment` — super-admin client administration
+- `/spcm-core/user-settings` — profile and preferences
+- `/spcm-core/home` — alternate home screen
+
+Routes are loaded lazily using `React.lazy`, while `Suspense` displays a loading state.
+
+## 3. State management
+
+The project uses Redux Toolkit with focused slices:
+
+- `themeSlice` — dark/light theme
+- `toastSlice` — application notifications
+- `overviewDropdownSlice` — chart filter values
+- `NPMDSlice` — token, user, selected client, and support email
+- `dataExplorerConfigurationSlice` — report configuration
+
+Explain state ownership:
+
+- **Redux:** shared application and server-independent state
+- **Local component state:** temporary UI state such as dialogs, selected steps, collapsed panels, and search input
+- **URL/router state:** route and navigation state
+- **Apollo cache:** GraphQL response and server-state data
+- **Context:** event-bus integration for communication with the root application
+
+Typed Redux hooks should be used instead of raw `useDispatch` and `useSelector` imports.
+
+## 4. Microfrontend architecture
+
+The application is an independent microfrontend that communicates with the root application.
+
+The root app provides:
+
+- Authentication token
+- Logged-in user
+- Theme information
+- Selected client
+- Support email
+- Event bus
+- Routing environment
+
+The MFE communicates back through Redux and events:
+
+- `THEME_CHANGE`
+- `CLIENT_CHANGE`
+- `TOKEN_RENEW`
+- `CLIENT_LIST_CHANGE_EVENT`
+
+`THEME_CHANGE` updates Redux and reapplies the Highcharts theme. `CLIENT_CHANGE` updates the selected tenant, allowing GraphQL and REST requests to use the correct client context.
+
+Important interview point:
+
+> A microfrontend is not simply a React application. It must establish a lifecycle contract, isolate routing, handle shared authentication, coordinate themes and events, and avoid assuming it owns the entire browser document.
+
+## 5. API architecture
+
+### GraphQL
+
+Apollo Client is used for chart and dashboard data.
+
+A typical chart has:
+
+- A GraphQL document
+- A typed response
+- A custom React hook
+- A data transformation function
+- Loading and error handling
+- Refresh support
+- Excel export support
+- Mock fallback support
+
+For example, a chart hook performs the query, extracts the relevant chart from the response, and returns:
+
+- Data
+- Reporting date
+- Total count
+- Loading state
+- Error state
+- Refetch function
+
+This keeps chart components focused on presentation.
+
+### REST
+
+REST services use Axios and configured endpoints.
+
+A shared access-token utility ensures protected requests do not proceed without authentication. Axios clients centralize request configuration and response handling.
+
+Strong explanation:
+
+> GraphQL is used for dashboard charts that require structured, typed responses. REST is used for domain operations and existing backend endpoints. Shared API utilities handle authentication and configuration instead of duplicating them across components.
+
+## 6. Overview dashboard
+
+The overview page:
+
+- Fetches chart dropdown values once
+- Supports category filtering
+- Calculates chart layout responsively
+- Handles expanded chart state
+- Supports chart resizing
+- Renders loading, error, no-data, and mock-data states
+- Scrolls an expanded chart into view
+- Reacts to browser width
+
+The chart grid uses reusable chart components rather than duplicating dashboard logic.
+
+Charts include:
+
+- Deal-flow heat maps
+- Entry-multiple charts
+- Fund NAV charts
+- Capital-deployed charts
+- Regional maps
+- Performance leadership charts
+- Time-series charts
+
+Reusable chart pattern:
+
+1. Fetch or accept data
+2. Transform API data into chart coordinates
+3. Compute chart options
+4. Render loading/error/empty states
+5. Support export
+6. Support refresh
+7. Support expansion
+
+## 7. Data Explorer
+
+The Data Explorer creates and previews reports.
+
+Current implementation:
+
+- Defines report configuration steps
+- Supports currency, date range, end date, and calculation end date
+- Uses local state for hidden rows and columns
+- Uses Redux to reset shared report configuration
+- Supports sidebar collapse and expansion
+- Supports grouped Kendo grid columns
+- Supports preview data
+- Supports Save, Browse Templates, and Start Over actions
+- Displays report metadata
+
+Important honesty point:
+
+> The report grid is currently using preview/sample data until the report endpoint is connected. The UI and configuration state are implemented, but the final API integration is still pending.
+
+That answer demonstrates professional honesty.
+
+## 8. My Reports implementation
+
+My Reports demonstrates component design and UI details.
+
+It includes:
+
+- Page title and search field
+- Responsive, full-width Kendo Grid
+- Report metadata columns
+- Custom report-name links
+- Publication-quarter updates
+- Pin, duplicate, and delete actions
+- New-update indicator
+- Custom headers with divider lines
+- Custom SVG icons
+- Empty state
+- Search filtering
+- Pin sorting
+- Dark-mode support
+- Navigation to Data Explorer
+
+### Pin behavior
+
+When a row is pinned:
+
+- Its `isPinned` value changes
+- The derived list is sorted with pinned reports first
+- The component does not maintain a separate order array
+
+### Duplicate behavior
+
+The duplicate action:
+
+- Creates a copy ID using the original ID and timestamp
+- Prepends the copy to the list
+- Removes pinned state and update state
+
+### Delete behavior
+
+The delete action filters the report out by ID.
+
+### Empty state
+
+When there are no reports:
+
+- The grid displays no records
+- A custom open-book icon is shown
+- “No Reports” is displayed
+- A gradient button redirects to `/spcm-core/data-explorer`
+
+### Dark mode
+
+Theme-aware CSS uses tokens such as:
+
+- `--kendo-color-misc-on-app-surface`
+- `--kendo-color-base-subtle`
+- `--kendo-color-misc-border-alt`
+
+SVG icons use `fill="currentColor"` so they follow button or header text color.
+
+## 9. Kendo and Highcharts
+
+Kendo is used for:
+
+- Grid components
+- Buttons
+- Dropdowns
+- Dialogs
+- Tooltips
+- Grouped columns
+- No-record templates
+
+Highcharts is used for:
+
+- Column charts
+- Line charts
+- Heat maps
+- Regional and world maps
+- Mixed chart types
+- Tooltips
+- Small-value formatting
+- Excel chart exports
+
+Custom styling matches design specifications and accounts for differences between Kendo CSS class names in the installed version.
+
+## 10. Excel exports
+
+Several dashboard charts support Excel download.
+
+The exports use ExcelJS and a shared workbook helper.
+
+A good export implementation considers:
+
+- Sorting values
+- Reporting date
+- Filters
+- Sheet title and metadata
+- Column widths
+- Number formats
+- Total values
+- Missing/null values
+- Backend totals that are not present in row data
+- File-name conventions
+- Mock versus live data
+
+For chart data, totals should come from the API when available rather than being incorrectly calculated from unrelated row-level values.
+
+## 11. Testing
+
+The project uses:
+
+- Vitest
+- React Testing Library
+- Jest DOM
+- Mocked Apollo responses
+- Redux store setup
+- JSDOM
+- Coverage reporting
+- ESLint
+- TypeScript
+- Stylelint
+
+Tests cover behavior such as:
+
+- Initial rendering
+- Loading and error states
+- Search behavior
+- Pinning
+- Duplication
+- Deletion
+- Dropdown changes
+- Tooltips
+- Navigation
+- Download actions
+- Empty states
+- Mock and live data
+- Role guards
+- Workbook output
+
+Testing guideline:
+
+- Test user-visible behavior
+- Avoid implementation-detail assertions
+- Use accessible roles and labels
+- Mock network boundaries
+- Cover loading, success, and failure states
+- Keep fixtures small and meaningful
+- Re-run coverage in CI
+
+## 12. Build and quality gates
+
+Useful package scripts:
+
+- `npm run dev` — Vite development server
+- `npm run check-types` — TypeScript validation
+- `npm run test:run-coverage` — tests and coverage
+- `npm run lint` — lint rules
+- `npm run build` — type-check and production build
+- `npm run build-watch` — root-app integration build
+
+CI-style requirements include:
+
+- TypeScript compilation
+- Unit tests
+- ESLint
+- Sonar analysis
+- Style and code review conventions
+
+## 13. Security and access control
+
+Authentication is received from the root application and stored in Redux.
+
+The route guard:
+
+- Checks the logged-in user
+- Compares role IDs
+- Allows or rejects routes
+- Redirects unauthorized users home
+- Shows a 403 error when appropriate
+
+For tenant-dependent features:
+
+- The selected client ID comes from root-app state or events
+- API calls must receive that client context
+- UI permissions must also be validated in the backend
+- Client-side guards are UX protections, not security boundaries
+
+## 14. Performance decisions
+
+You can discuss:
+
+- Lazy loading routes
+- Code splitting
+- Memoized selectors and derived values
+- `useMemo` for chart options and filtered reports
+- `useCallback` for action handlers
+- Avoiding unnecessary renders
+- One fetch for shared overview dropdown data
+- Apollo caching
+- CSS modules
+- Responsive chart sizing
+- Virtualization or pagination for larger grids
+- Streamlined Excel download logic
+- Fixed table layouts
+- Event cleanup for resize and event-bus listeners
+
+## 15. Common technical trade-offs
+
+### Redux versus Apollo
+
+Use Redux for application state:
+
+- Theme
+- Authentication identity
+- Selected client
+- UI configuration
+- Dropdown cache
+
+Use Apollo for server state:
+
+- GraphQL chart responses
+- Cache
+- Loading/error/refetch lifecycle
+
+Avoid duplicating GraphQL server data in Redux.
+
+### Local state versus global state
+
+Local state is suitable for:
+
+- Dialog visibility
+- Search text
+- Sidebar visibility
+- Temporary form values
+
+Global state is suitable for:
+
+- Information shared across distant components
+- Theme
+- Authentication
+- Selected client
+- Shared dropdown data
+
+### Context versus Redux
+
+Context is appropriate for an event bus or small dependency tree. Redux is better for application state requiring selective subscriptions and testable updates.
+
+### Mock fallback versus live API
+
+Mock fallback should help development and controlled demos, but it must never hide API failures in production. It should be distinguishable from live data with a static-data indicator.
+
+## 16. Problems you can describe
+
+### Challenge: integrating Kendo with responsive custom design
+
+**Situation:** Kendo changed rendered table classes and CSS behavior.
+
+**Action:** I moved from assumptions about legacy classes to inspecting the rendered DOM, then added selectors for both modern table/header classes and theme tokens.
+
+**Result:** The grid now occupies the available width and supports headers, dark mode, row borders, hover behavior, and no-record states consistently.
+
+### Challenge: microfrontend theme synchronization
+
+**Situation:** Theme and client selection come from the root app rather than the MFE.
+
+**Action:** I initialized state from the DOM and props, then subscribed to theme and client events through the event bus.
+
+**Result:** The MFE updates Redux, charts, CSS themes, and Highcharts when the root application changes context.
+
+### Challenge: chart data and Excel totals
+
+**Situation:** Some rows contain entity counts, while the API also provides an overall count.
+
+**Action:** I distinguished yearly row counts from the backend total and only used the API total for the overall export value.
+
+**Result:** The workbook does not incorrectly sum unrelated series or show missing totals as zero.
+
+### Challenge: no-report state
+
+**Situation:** The report library needed to move naturally from a populated grid to a useful empty state.
+
+**Action:** I implemented a custom no-record template and CTA that routes to Data Explorer.
+
+**Result:** Users are guided to create their first report instead of seeing a generic empty table.
+
+## 17. A strong “describe your responsibilities” answer
+
+> “I worked on both feature implementation and frontend architecture. I implemented reusable chart components, GraphQL hooks, responsive layouts, Redux state slices, role-based routing, Kendo grids, custom CSS/SVG components, and loading/error/empty states.
+>
+> I also handled Excel exports, dark-mode synchronization, root-app event integration, and unit tests. Before implementation, I validated the expected API shape and access state. During implementation, I separated server data, shared state, and local UI state. I also made sure components remained accessible and responsive.”
+
+## 18. Questions an interviewer may ask
+
+Be ready to answer these project-specific questions:
+
+1. Why did you use Redux and Apollo together?
+2. What goes in Redux versus component state?
+3. How do you handle an API loading or failure state?
+4. How does the root app communicate with the MFE?
+5. How does authentication work?
+6. How are roles enforced?
+7. How is dark mode synchronized?
+8. How are charts configured and reused?
+9. How does the overview fetch dropdown values?
+10. How do you prevent duplicate API calls?
+11. How do you export Excel reports?
+12. How do you handle a missing API total?
+13. How is responsive layout determined?
+14. How does lazy loading work?
+15. How do you test custom Grid components?
+16. How would you handle a backend outage?
+17. How would you improve the current preview-only Data Explorer?
+18. What would you change for a large report library?
+
+## 19. What to say for weak areas
+
+Do not say that completed functionality is fully live if it is still preview data.
+
+Good wording:
+
+> “The Data Explorer workflow UI and configuration state are implemented. The preview currently uses deterministic sample data, and the production report endpoint will replace that preview while preserving the current configuration and grid structure.”
+
+Similarly:
+
+> “The My Reports data is currently client-side mock state. In the production implementation, mutations and initial loading would connect to backend services while preserving the same UI and derived state behavior.”
+
+A confident interview answer should distinguish **implemented UI**, **pending API integration**, and **known architectural behavior**.
