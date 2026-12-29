@@ -1,3 +1,220 @@
+# Project Understanding and Interview Introduction
+
+## 1. Brief interview introduction
+
+### A 45–60 second introduction
+
+> “I work on the frontend of a private-markets self-service application called NPMD Self Service. It provides analytics dashboards, data exploration and reporting workflows, along with administrative capabilities such as managing users, invitations and client environments.
+>
+> The frontend uses React and TypeScript and is integrated into a larger application as a microfrontend using single-spa. We use Redux Toolkit for shared application state, Apollo Client for GraphQL-based analytics, and Axios for REST-based administrative operations. The interface includes Highcharts visualizations and Kendo React components.
+>
+> My main responsibilities include **[the features you personally worked on]**, API integration, handling loading and error states, and writing tests using Vitest and React Testing Library.”
+
+Replace the bracketed part with your actual contribution. Say **“the application uses”** for team architecture and **“I implemented”** only for work you personally delivered.
+
+## 2. Business purpose
+
+Think of the application as two connected areas.
+
+### Analytics and reporting
+
+Users can:
+
+- View investment-related metrics and charts.
+- Explore data using configurable filters.
+- Configure reports and their presentation.
+
+### Administration
+
+Administrators can:
+
+- Manage users and their access.
+- Send, resend and cancel invitations.
+- Manage client environments, depending on their role.
+
+An interview-friendly summary is:
+
+> “The application combines investment analytics with self-service administration in one frontend.”
+
+Avoid guessing the expansion of **NPMD** or describing specific customers unless you know those business details.
+
+## 3. Architecture
+
+```mermaid
+flowchart TD
+    Root["Root / Host Application"] -->|"Mounts microfrontend; supplies token, user and event bus"| Core["React Microfrontend"]
+    Core --> Router["React Router"]
+    Router --> Pages["Feature Pages"]
+    Pages <--> Redux["Redux Toolkit: shared application state"]
+    Pages --> REST["REST services / Axios"]
+    Pages --> GraphQL["GraphQL hooks / Apollo Client"]
+    REST --> Backend["Backend APIs / BFF"]
+    GraphQL --> Backend
+    Config["Runtime configuration"] --> REST
+    Config --> GraphQL
+```
+
+### What microfrontend means here
+
+This repository is a frontend module within a larger application—not necessarily the whole product.
+
+single-spa supplies lifecycle methods:
+
+- `bootstrap`: initialize the module.
+- `mount`: render it.
+- `unmount`: remove it when necessary.
+
+See [src/NPMDCore.tsx](src/NPMDCore.tsx).
+
+How to explain it:
+
+> “The host application manages the overall application shell and passes shared context into our microfrontend. Our module owns its feature pages, routing, components and application state.”
+
+Do not claim this automatically means every part is independently deployed; that depends on the deployment setup.
+
+## 4. Main modules
+
+| Module | What to understand |
+| --- | --- |
+| **Overview** | Analytics dashboard with charts, dropdown filters and API-driven data. |
+| **Data Explorer** | Configurable reporting workflow, including report options, filters and configuration state. |
+| **Manage Users** | User search, invitations, editing and removal workflows. |
+| **Client Environment** | Client administration, restricted to super administrators in the normal hosted flow. |
+| **My Reports** | Report-list interface; the current implementation includes mock data rather than a complete backend workflow. |
+| **User Settings** | Preferences interface; do not describe it as backend-persisted without confirming implementation. |
+| **Home** | Basic placeholder page. |
+
+The route definitions are in [src/routes/Router.tsx](src/routes/Router.tsx).
+
+The repository contains both implemented integrations and UI scaffolding. Avoid saying every visible feature is production-complete.
+
+## 5. Five technical flows
+
+### A. Application initialization
+
+The host passes information such as:
+
+- Access token.
+- Logged-in user.
+- Support email.
+- Event bus.
+
+The application sets up Redux and Apollo providers and renders the router.
+
+See [src/App.tsx](src/App.tsx).
+
+### B. Shared state
+
+Redux Toolkit stores:
+
+- Theme.
+- Toast notifications.
+- Overview dropdown state.
+- User, token and selected-client context.
+- Data Explorer configuration.
+
+See [src/store/store.ts](src/store/store.ts).
+
+Explain the distinction:
+
+> “Redux manages shared application and workflow state, while Apollo manages GraphQL query state and caching. Local component state handles UI details that do not need to be shared.”
+
+### C. REST requests
+
+A typical administrative interaction follows:
+
+**User action → component/hook → service → shared Axios client → backend → UI update**
+
+The shared Axios client resolves the runtime API URL and attaches the Bearer token.
+
+See [src/shared/api/rest/axiosClient.ts](src/shared/api/rest/axiosClient.ts).
+
+Although the review guidelines recommend RTK Query, the current REST implementation uses Axios services. Describe the actual implementation, not just the guideline.
+
+### D. GraphQL requests
+
+A chart typically follows:
+
+**Filter selection → query variables → GraphQL hook → response transformation → Highcharts rendering**
+
+Apollo uses an in-memory cache. This project’s BFF routes GraphQL requests using the operation name appended to the configured base URL.
+
+See [src/shared/api/graphql/apolloClient.ts](src/shared/api/graphql/apolloClient.ts).
+
+### E. Host communication and permissions
+
+The application listens for:
+
+- `THEME_CHANGE`.
+- `CLIENT_CHANGE`.
+- `TOKEN_RENEW`.
+
+Role guards restrict administrative routes and display a permission-denied page when appropriate.
+
+Interview wording:
+
+> “The host supplies the authentication context, and our microfrontend consumes it for API requests and role-based UI access. Backend authorization must still enforce access independently.”
+
+Do not present frontend route guards as the entire security boundary.
+
+## 6. Technology choices
+
+| Technology | Purpose in this project |
+| --- | --- |
+| **React** | Component-based UI development. |
+| **TypeScript** | Typed props, state and API contracts. |
+| **Redux Toolkit** | Shared application state and report configuration. |
+| **Apollo Client** | GraphQL integration and query caching. |
+| **Axios** | Shared REST request configuration and token injection. |
+| **Highcharts** | Investment analytics visualizations. |
+| **Kendo React** | Enterprise UI controls. |
+| **single-spa** | Integration with the host application. |
+| **Vite** | Development server and frontend builds. |
+| **Vitest + React Testing Library** | Automated behavior tests. |
+
+Build, test and lint scripts are defined in [package.json](package.json).
+
+## 7. A real contribution story
+
+Use **Problem → Approach → Validation → Result**.
+
+For the registry migration:
+
+> “During an internal package-registry migration, the npm configuration pointed to the new host, but the lockfile still contained download URLs for the legacy host. That created a risk for clean installations because authentication is scoped to the registry host.
+>
+> I helped migrate the lockfile URLs while retaining the existing package versions and integrity values, and checked a private package’s metadata. During clean-install validation, a separate Windows file-lock issue occurred because Sass and esbuild processes were still running. After stopping those processes, `npm ci` completed successfully.”
+
+This demonstrates troubleshooting and dependency-management knowledge. It does **not** establish that the application’s build and tests pass; those are separate checks.
+
+For feature work, prepare another story around a chart, invitation workflow or report configuration that you actually contributed to.
+
+## 8. Recommended study order
+
+Read these in sequence:
+
+1. **[package.json](package.json)** — stack and available commands.
+2. **[src/NPMDCore.tsx](src/NPMDCore.tsx)** — microfrontend lifecycle.
+3. **[src/App.tsx](src/App.tsx)** — providers, host props and events.
+4. **[src/routes/Router.tsx](src/routes/Router.tsx)** — pages and permissions.
+5. **[src/store/store.ts](src/store/store.ts)** — shared state.
+6. **[src/shared/api/rest/axiosClient.ts](src/shared/api/rest/axiosClient.ts)** — REST authentication and configuration.
+7. **[src/shared/api/graphql/apolloClient.ts](src/shared/api/graphql/apolloClient.ts)** — GraphQL integration.
+8. Trace **one complete feature**, including its component, hook, API service and tests.
+
+For the interview, remember this order:
+
+**Business problem → users → main features → architecture → your contribution → one challenge and its outcome.**
+
+That is more effective than beginning with a long list of libraries.
+
+
+
+//////////////////////////////////////////////////////////////////////////
+
+
+
+
+
 # Project Interview Guide: NPMD / SPCM Insights
 
 ## 1. 60-second project introduction
