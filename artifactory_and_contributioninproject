@@ -1,0 +1,103 @@
+# Contribution Examples and Artifactory Guide
+
+## 1. Contribution example: user invitation workflow
+
+Use this only if you worked on this feature. Adjust the responsibilities to match your actual work.
+
+> “One of my contributions was improving the user invitation workflow. Administrators needed to invite users while ensuring invitations were sent only to email domains allowed for the selected client.
+>
+> I worked on the invitation form, integrated the backend-provided domain configuration, and handled validation, loading, success and error states. The permitted domains came from the selected client for super administrators, while administrators used their assigned client.
+>
+> I also worked on **[the tests or edge cases you actually handled]**, such as invalid email domains and API failures. This helped provide consistent validation and clearer feedback to administrators.”
+
+The invitation-domain behavior is documented in [README.md](README.md#L31-L36).
+
+### Possible follow-up questions
+
+- Why get allowed domains from the backend instead of hardcoding them?
+- What happens when the administrator changes clients?
+- How do you handle partial failures when inviting multiple users?
+- Does frontend validation replace backend validation? **No.**
+
+## 2. Alternative contribution: analytics chart integration
+
+Use this only if it matches your contribution.
+
+> “I worked on integrating an analytics chart with GraphQL. The selected dashboard filters were converted into query variables, and the API response was transformed into the format Highcharts expected. I handled loading, empty and error states, along with refresh behavior, and wrote tests for **[the scenarios you covered]**.”
+
+Be ready to explain one specific chart rather than claiming ownership of the entire dashboard.
+
+## 3. What is Artifactory?
+
+**JFrog Artifactory is a repository manager for software packages and build artifacts.**
+
+For this project, it acts as the organization’s npm package source.
+
+When installing dependencies, npm needs packages such as:
+
+- `react`.
+- `axios`.
+- Private packages such as `@snp-ui-core/ag-grid-shared`.
+
+Instead of requesting everything directly from the public npm registry, npm requests packages through the company’s Artifactory endpoint.
+
+### Typical flow
+
+**Developer or CI → npm → company Artifactory → package download**
+
+For public packages, Artifactory can proxy and cache an upstream registry. For private packages, it can store packages published internally. The exact repository arrangement depends on company configuration.
+
+## 4. Why point npm to Artifactory?
+
+| Reason | Benefit |
+| --- | --- |
+| **Private packages** | Internal packages are not necessarily available on the public npm registry. |
+| **Access control** | Credentials determine who can download or publish packages. |
+| **Centralized governance** | The organization controls its package sources and can integrate security policies. |
+| **Caching** | Previously downloaded public packages can be served locally, reducing repeated upstream downloads. |
+| **Consistent configuration** | Developers and CI use the same organizational package endpoint. |
+
+Artifactory can integrate with security scanning, but do not assume every package is scanned or approved unless your organization has configured that.
+
+## 5. What does host mean in the registry URL?
+
+The registry URL is:
+
+`https://repo.mi.ihsmarkit.com/artifactory/api/npm/npm-pcm`
+
+| Part | Meaning |
+| --- | --- |
+| `https://` | Secure communication protocol. |
+| `repo.mi.ihsmarkit.com` | **Hostname:** the network name used to reach the service. |
+| `/artifactory/api/npm/` | Artifactory’s npm API path. |
+| `npm-pcm` | Repository key exposed by Artifactory. |
+
+The hostname identifies where requests go. It does not necessarily represent one physical server; it could route through a proxy or load balancer.
+
+This is different from the **host application** in the microfrontend architecture. That host is the parent frontend that mounts the React module.
+
+## 6. How this connects to the registry migration
+
+Three pieces must agree:
+
+1. **[.npmrc](.npmrc)** — tells npm which registry to use and where credentials apply.
+2. **[package-lock.json](package-lock.json)** — records exact dependency versions, download URLs and integrity values.
+3. **Artifactory** — must serve those packages and accept the supplied credentials.
+
+Previously, the registry configuration used the new hostname, but many locked download URLs still used the old one.
+
+Because credentials are scoped to a hostname and path, credentials configured for the new host do not automatically apply to the old host.
+
+### Interview-ready explanation
+
+> “Artifactory is our centralized package repository for internal dependencies and access to public packages. During the migration, we needed to align the registry configuration, authentication scope and locked package URLs. Updating only the registry setting was insufficient because clean installations still used the URLs recorded in the lockfile.”
+
+## 7. Artifactory versus the application backend
+
+Artifactory supplies dependencies during installation and builds. It is not the business API that the browser calls to fetch dashboard or user-management data.
+
+| System | Responsibility |
+| --- | --- |
+| **Artifactory** | Supplies software packages to developers and CI. |
+| **Root / host application** | Mounts the microfrontend and provides shared application context. |
+| **Business APIs / BFF** | Supply analytics data and handle application operations such as user management. |
