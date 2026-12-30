@@ -1,3 +1,571 @@
+# Project Walkthrough: From Business Purpose to Source Code
+
+This guide explains the implementation currently visible in this repository. A screen being present does not mean its backend integration is complete. Backend internals and the host application's implementation are outside this repository.
+
+## 1. Understand the project in one minute
+
+This is the **frontend core of a private-markets analytics and self-service application**. The UI uses the name **Private Markets Insights**; repository and package names also use NPMD. SPCM appears in routes and messages, but its official expansion is not established by this code.
+
+The application has two main areas:
+
+1. **Analytics and reporting:** View investment charts, select filters, and configure reports.
+2. **Administration:** Manage users, invitations, and client environments.
+
+Think of it as an investment-data dashboard with administrative tools attached.
+
+**Most important architectural distinction:** This is not a complete MERN application. It contains React frontend code. It calls external backend APIs, but it does not establish that those APIs use Express, Node.js, or MongoDB. Node.js is used for frontend tooling here; that alone does not make it the business backend.
+
+## 2. Business terms in plain English
+
+These are general explanations to help read the screens, not authoritative definitions of this product's calculations.
+
+| Term | Simple meaning |
+| --- | --- |
+| Private markets | Investments not generally traded like public exchange-listed stocks |
+| Fund | An investment vehicle that pools capital |
+| Deal | An investment transaction |
+| Asset class | A category such as private equity, private debt, or real estate |
+| Capital deployed | Capital put to work in investments |
+| Capital raised | Capital obtained from investors |
+| Dry powder | Capital available for investment under the relevant methodology |
+| NAV | Net Asset Value: assets less liabilities, under the relevant valuation methodology |
+| Vintage year | A year used to group funds, according to a defined methodology |
+| Geography / industry | Ways of grouping or filtering investments |
+| Client environment | An organization/client configuration and its associated settings |
+
+The frontend displays and transforms backend results. Do not claim it calculates every investment metric itself.
+
+## 3. Where this module fits
+
+```mermaid
+flowchart TD
+    Host["Host / root application"] -->|"Mounts module; supplies user, token and event bus"| Core["This React microfrontend"]
+    Core --> Router["React Router: feature pages"]
+    Router --> Analytics["Overview and reporting UI"]
+    Router --> Admin["User and client administration"]
+    Core <--> Redux["Redux: shared state"]
+    Analytics --> Apollo["Apollo: GraphQL requests and cache"]
+    Admin --> REST["Services and shared Axios client"]
+    Analytics --> REST
+    Apollo --> BFF["External APIs / BFF"]
+    REST --> BFF
+    Config["Runtime configuration"] --> Apollo
+    Config --> REST
+```
+
+**BFF** means Backend for Frontend: an API layer shaped for frontend needs. The implementation of that backend is not in this repository.
+
+### Responsibility boundaries
+
+| Part | Responsibility |
+| --- | --- |
+| Host application | Overall shell and shared context supplied to this module; routing comments say onboarding now runs there |
+| This repository | Feature UI, local routing, state, API clients, chart transformations, export, and tests |
+| Backend | Server-side authorization, business rules, persistence, and API responses |
+| Artifactory | Dependencies used during installation/build, not dashboard data |
+
+## 4. Technology map: what is actually used
+
+See [package.json](package.json) for installed dependencies and scripts.
+
+| Technology | Role |
+| --- | --- |
+| React 18 and TypeScript | Components, hooks, and typed frontend code |
+| React Router | Page navigation, lazy routes, and route error handling |
+| Redux Toolkit and React Redux | Shared application and report-configuration state |
+| Apollo Client | GraphQL chart queries and in-memory caching |
+| Axios | Shared REST client used by administrative and lookup services |
+| Highcharts | Charts and geographic visualizations |
+| Kendo React | Enterprise controls, grids, inputs, and dialogs |
+| ExcelJS | Spreadsheet generation for chart exports |
+| single-spa-react | Hosted microfrontend lifecycle |
+| Vite | Development server and frontend bundling |
+| Vitest, React Testing Library, jsdom | Automated frontend tests |
+| SCSS and CSS variables | Component styling and theme integration |
+
+**Important:** Review guidelines recommend RTK Query, but the inspected application uses Axios services for REST and Apollo for GraphQL. Explain the implementation, not just the preferred guideline. Installed packages and old coverage exclusions also do not prove a feature is actively used.
+
+## 5. Folder map
+
+| Location | What to look for |
+| --- | --- |
+| [src/App.tsx](src/App.tsx) | Providers, host props, theme, token and client events |
+| [src/routes/Router.tsx](src/routes/Router.tsx) | Navigation, lazy pages, and role guards |
+| [src/store/store.ts](src/store/store.ts) | Registered Redux slices |
+| [src/pages/Overview/Overview.tsx](src/pages/Overview/Overview.tsx) | Dashboard orchestration |
+| [src/pages/ManageUsers/ManageUsers.tsx](src/pages/ManageUsers/ManageUsers.tsx) | User-management page composition |
+| [src/pages/ClientEnvironment/ClientEnvironment.tsx](src/pages/ClientEnvironment/ClientEnvironment.tsx) | Client administration |
+| [src/pages/DataExplorer/DataExplorer.tsx](src/pages/DataExplorer/DataExplorer.tsx) | Report workflow and sample preview |
+| [src/pages/MyReports/MyReports.tsx](src/pages/MyReports/MyReports.tsx) | Local report-list UI |
+| [src/pages/UserSettings/UserSettings.tsx](src/pages/UserSettings/UserSettings.tsx) | Local preference form and save-status simulation |
+| [src/shared/api/rest/axiosClient.ts](src/shared/api/rest/axiosClient.ts) | REST URL resolution and authorization header |
+| [src/shared/api/graphql/apolloClient.ts](src/shared/api/graphql/apolloClient.ts) | GraphQL transport and cache |
+| [src/shared/config/configService.ts](src/shared/config/configService.ts) | Runtime endpoint configuration |
+| [src/setupTests.ts](src/setupTests.ts) | Test environment setup |
+
+Additional organization patterns:
+
+- Feature hooks coordinate state and requests.
+- Feature services describe backend operations.
+- Reusable UI lives in common components.
+- Chart folders commonly include a component, GraphQL code, export helpers, styles, and tests.
+- Bundled chart examples live under the mock area.
+- The coverage output is generated reporting, not application source.
+
+## 6. Startup: what happens when the application opens?
+
+There are **two entry paths**, not one long chain that always executes every entry file.
+
+### A. Standalone local entry
+
+1. [index.html](index.html) loads [src/main.tsx](src/main.tsx).
+2. `renderApp()` looks for the root DOM element and renders `App`.
+3. The automatic render passes `isCoreAppStandalone: true`.
+4. `App` installs Redux and Apollo providers.
+5. `ThemedApp` creates the router, synchronizes context, and renders the page.
+
+The automatic entry checks whether the root element exists; it is not guarded by an explicit development-mode check in that file.
+
+### B. Hosted microfrontend entry
+
+1. Vite's single-spa plugin uses [src/NPMDCore.tsx](src/NPMDCore.tsx) as the entry point.
+2. The host consumes the exported `bootstrap`, `mount`, and `unmount` lifecycle functions.
+3. `single-spa-react` renders `App` with host-provided props.
+4. From `App` onward, the feature UI is shared with standalone rendering.
+
+See [vite.config.ts](vite.config.ts) for the plugin configuration. The output uses SystemJS format, a fixed entry name for the host import map, and hashed names for split chunks.
+
+**Interview explanation:** “The host controls when our frontend module is mounted. Our module owns its feature pages and consumes shared application context.”
+
+## 7. Host props, events, and application context
+
+[src/App.tsx](src/App.tsx) accepts an access token, logged-in user, support email, event bus, and standalone flag.
+
+| Input / event | Effect in this module |
+| --- | --- |
+| `accessToken` prop | Updates Redux token state; when omitted, the current code checks browser local storage |
+| `loggedInUser` prop | Updates the current-user context |
+| `supportEmail` prop | Supplies contact information used by errors |
+| `THEME_CHANGE` | Updates light/dark theme state |
+| `CLIENT_CHANGE` | Updates the selected client ID |
+| `TOKEN_RENEW` | Updates the token used by subsequent requests |
+
+An initial selected client can also come from the host-populated `NPMD_SELECTED_CLIENT_ID` browser property.
+
+The event listeners are removed in effect cleanup. This matters when a microfrontend unmounts or its event bus changes.
+
+**Do not confuse responsibilities:** Receiving `TOKEN_RENEW` is not implementing the login or token-renewal protocol itself.
+
+## 8. Routing and permissions
+
+The base path is `/spcm-core`, defined in [src/constants/app.constants.ts](src/constants/app.constants.ts).
+
+Routes come from [src/routes/Router.tsx](src/routes/Router.tsx).
+
+| Path | Page | Hosted route-level restriction |
+| --- | --- | --- |
+| `/spcm-core` | Overview | No additional role guard in this router |
+| `/spcm-core/data-explorer` | New report workflow | No additional role guard |
+| `/spcm-core/data-explorer/:reportId` | Report workflow with an ID | No additional role guard |
+| `/spcm-core/my-reports` | Report list | No additional role guard |
+| `/spcm-core/manage-users` | Users and invitations | Administrator or Super Admin |
+| `/spcm-core/client-environment` | Client administration | Super Admin |
+| `/spcm-core/user-settings` | Preferences | No additional role guard |
+| `/spcm-core/home` | Basic page | No additional role guard |
+
+Verified role constants in [src/pages/ManageUsers/constants/manageUsers.constants.ts](src/pages/ManageUsers/constants/manageUsers.constants.ts):
+
+- `1`: Administrator.
+- `2`: User.
+- `3`: Super Admin.
+- Manage Users allows `[1, 3]`, not every role.
+
+`RoleGuard` shows a spinner while the user is missing and a 403 page for a disallowed role. Standalone mode bypasses these two administrative route guards; it does not bypass backend authorization or the need for API credentials.
+
+The layout uses lazy page imports, `Suspense`, an outlet, and a footer. The header import/render is currently commented out in this local layout. Unknown routes show 404; a route-level error element handles application errors.
+
+**Security boundary:** No role guard in this router does not mean anonymous public access. The host and backend have separate responsibilities, and backend authorization is always required.
+
+## 9. State: what belongs where?
+
+The store in [src/store/store.ts](src/store/store.ts) registers five slices:
+
+| Slice | Main purpose |
+| --- | --- |
+| `npmd` | Token, user, selected client, support context |
+| `theme` | Light/dark state |
+| `toast` | Shared notification state |
+| `overviewDropdown` | Backend-provided chart dropdown options |
+| `dataExplorerConfiguration` | Draft configuration and applied report-request snapshot |
+
+Use the typed `useAppSelector()` and `useAppDispatch()` hooks from [src/store/hooks.ts](src/store/hooks.ts).
+
+Three different kinds of state coexist:
+
+1. **Local React state:** An open dialog, current text, or hidden preview columns.
+2. **Redux state:** Shared host context and workflow configuration.
+3. **Apollo state/cache:** GraphQL request results, loading, errors, and cached query data.
+
+Not every response is stored in Redux. User-management hooks also maintain feature-local list state.
+
+## 10. REST: trace a request from click to response
+
+The normal pattern is:
+
+**UI action → feature hook → service → shared REST helpers → Axios → backend → hook state → UI**
+
+### Shared infrastructure
+
+- [src/shared/api/rest/axiosClient.ts](src/shared/api/rest/axiosClient.ts) resolves the REST base URL and attaches the Bearer token.
+- [src/shared/api/rest/constants/apiEndpoints.constants.ts](src/shared/api/rest/constants/apiEndpoints.constants.ts) centralizes major endpoint paths.
+- [src/shared/api/rest/services/serviceUtil.ts](src/shared/api/rest/services/serviceUtil.ts) supplies `apiService`, `request()`, and `processRequest()`.
+
+`request()` returns a consistent response body/status shape for HTTP failures. Cancellation and unexpected non-Axios errors can still throw.
+
+It retries eligible GET failures: network failures and 5xx responses, up to three retries after the initial attempt. It does not automatically retry write methods. This is the project's conservative retry policy; it does not mean PUT and DELETE are non-idempotent by HTTP definition.
+
+`processRequest()` coordinates:
+
+1. `begin`: start loading.
+2. Service call.
+3. `success` for a 2xx response, otherwise `failure`.
+4. Optional success/error toast.
+5. `complete` in `finally` for cleanup.
+
+This keeps repeated request-lifecycle code out of components.
+
+## 11. Complete feature walkthrough: send an invitation
+
+Start here because it connects business rules, form state, validation, REST, feedback, and list refresh.
+
+### Files to follow
+
+1. [src/pages/ManageUsers/ManageUsers.tsx](src/pages/ManageUsers/ManageUsers.tsx).
+2. [src/pages/ManageUsers/components/UsersSection.tsx](src/pages/ManageUsers/components/UsersSection.tsx).
+3. [src/pages/ManageUsers/hooks/useUsers.ts](src/pages/ManageUsers/hooks/useUsers.ts).
+4. [src/components/SendInvitationDialog/SendInvitationDialog.tsx](src/components/SendInvitationDialog/SendInvitationDialog.tsx).
+5. [src/pages/ManageUsers/api/service/ClientGroupService.ts](src/pages/ManageUsers/api/service/ClientGroupService.ts).
+6. [src/pages/ManageUsers/api/service/ManageInvitationService.ts](src/pages/ManageUsers/api/service/ManageInvitationService.ts).
+7. [src/pages/ManageUsers/hooks/useInvitedUsers.ts](src/pages/ManageUsers/hooks/useInvitedUsers.ts).
+8. [src/components/SendInvitationDialog/SendInvitationDialog.spec.tsx](src/components/SendInvitationDialog/SendInvitationDialog.spec.tsx).
+
+### What happens
+
+1. The user-management feature obtains client options from `GET /ClientEnvironment/GetClientDropdown`.
+2. The dialog lets the sender enter emails and select Administrator or User permission.
+3. A Super Admin selects a client in the dialog. An Administrator uses the single client returned by the dropdown API, with no client selector shown.
+4. The chosen client's `acceptedDomains` become the email-domain validation source.
+5. The send action stays disabled while sending, while clients load, when no client resolves, or when email validation fails.
+6. The payload contains `emailID` as an array, `roleID`, and the resolved client's ID as `clientID`.
+7. The feature sends `POST /ManageInvitation`.
+8. On success, the dialog closes, feedback is shown, and the invitations section is refreshed through the parent feature callback.
+
+**Critical detail:** The current dialog sends `selectedClient.id` for both roles. Do not assume Administrators send a null client ID just because list requests may omit a client filter.
+
+**Why use backend-provided domains?** Different clients can have different allowed domains; hardcoding them would make client configuration changes require frontend releases.
+
+**Why also validate in the backend?** Browser validation improves feedback but is not a trusted security control.
+
+### Separate concept: list scope versus invitation target
+
+[src/pages/ManageUsers/hooks/useClientScope.ts](src/pages/ManageUsers/hooks/useClientScope.ts) controls the user/invitation lists:
+
+- Super Admin lists use the client chosen in the host header and wait until that choice is resolved.
+- Other roles pass no explicit client ID through this hook.
+- The backend determines the permitted data when the frontend omits a client filter. This does not establish that Administrators can see every client's data.
+
+The host-selected list scope and the invitation dialog's client selection are related business concepts but separate pieces of UI state.
+
+### Other user-management operations
+
+| Operation | Request | What to study |
+| --- | --- | --- |
+| List users | `GET /ManageUser` or client-scoped search service | Pagination, scope, loading, empty and error states |
+| Update user | `PUT /ManageUser` | Changed name/role fields and list reconciliation |
+| Remove user | `DELETE /ManageUser/{userId}` | Confirmation, success/error, page refresh |
+| List invitations | `GET /ManageInvitation` or client-scoped search service | Pagination and filtering |
+| Resend invitation | `PATCH /ManageInvitation/resend/{invitationID}` | Cooldown and list refresh |
+| Cancel invitation | `DELETE /ManageInvitation/{invitationID}` | Confirmation and refreshed results |
+
+See [src/pages/ManageUsers/api/service/ManageUserService.ts](src/pages/ManageUsers/api/service/ManageUserService.ts) and [src/pages/ManageUsers/api/service/ManageInvitationService.ts](src/pages/ManageUsers/api/service/ManageInvitationService.ts).
+
+Refreshing after deletion matters because offset-based server pages can shift when an item disappears.
+
+## 12. Client Environment: organization administration
+
+[src/pages/ClientEnvironment/ClientEnvironment.tsx](src/pages/ClientEnvironment/ClientEnvironment.tsx) provides the client-administration UI. The hosted route is restricted to Super Admin.
+
+The service in [src/pages/ClientEnvironment/api/service/ClientEnvironmentService.ts](src/pages/ClientEnvironment/api/service/ClientEnvironmentService.ts) supports operations including:
+
+- List client details: `GET /ClientEnvironment/GetClientDetails`.
+- Get filter options: `GET /ClientEnvironment/GetClientFilterOptions`.
+- Create: `POST /Client`.
+- Update: `PUT /Client/{clientId}`.
+- Delete: `DELETE /Client/{clientId}`.
+- Request a new client ID: `GET /SequenceGenerator/GenerateClientId`.
+
+Client configuration includes accepted email domains. This connects administration to invitation validation: the configured domains later return through the client dropdown API.
+
+## 13. Overview: how the dashboard is assembled
+
+Read these together:
+
+- [src/pages/Overview/Overview.tsx](src/pages/Overview/Overview.tsx).
+- [src/pages/Overview/hooks/useChartConfigs.tsx](src/pages/Overview/hooks/useChartConfigs.tsx).
+- [src/pages/Overview/hooks/useChartLayout.ts](src/pages/Overview/hooks/useChartLayout.ts).
+- [src/pages/Overview/components/OverviewChartGrid.tsx](src/pages/Overview/components/OverviewChartGrid.tsx).
+- [src/store/slices/overviewDropdownSlice.ts](src/store/slices/overviewDropdownSlice.ts).
+
+The dashboard:
+
+1. Requests shared chart-dropdown definitions through `fetchOverviewDropdownData()`.
+2. Uses a chart registry to describe chart identity, category, and rendering.
+3. Filters visible charts by category, such as Fund or Deal.
+4. Progressively renders batches through an infinite-scroll grid.
+5. Supplies expansion-related props consistently to each chart.
+6. Lets individual chart components manage their query variables and chart rendering.
+
+**Two kinds of filters:** The category bar controls which charts are visible. A dropdown inside a chart controls the data requested for that chart.
+
+## 14. Complete analytics walkthrough: Capital Deployed
+
+### Read these files in order
+
+1. [src/components/Charts/CapitalDeployedAsset/CapitalDeployedAsset.tsx](src/components/Charts/CapitalDeployedAsset/CapitalDeployedAsset.tsx).
+2. [src/components/Charts/CapitalDeployedAsset/graphql/index.ts](src/components/Charts/CapitalDeployedAsset/graphql/index.ts).
+3. [src/components/Charts/CapitalDeployedAsset/graphql/query/GetCapitalDeployed.graphql](src/components/Charts/CapitalDeployedAsset/graphql/query/GetCapitalDeployed.graphql).
+4. [src/shared/api/graphql/apolloClient.ts](src/shared/api/graphql/apolloClient.ts).
+5. [src/components/Charts/CapitalDeployedAsset/CapitalDeployedAsset.spec.tsx](src/components/Charts/CapitalDeployedAsset/CapitalDeployedAsset.spec.tsx).
+
+### What happens when an asset class changes?
+
+1. The chart reads dropdown options from the Overview Redux slice.
+2. A selected option determines the backend `lookupValueId`.
+3. `useCapitalDeployed(lookupValueId)` calls Apollo's `useQuery()` with `chartType: CAPITAL_DEPLOYED` and that lookup ID.
+4. Apollo consults its cache and request policy; changed variables may require a new network request.
+5. For a network request, the shared transport resolves the configured GraphQL base URL and appends the operation name.
+6. The transport attaches the Bearer token.
+7. The hook selects the matching chart result from the response.
+8. `transformCapitalDeployedData()` filters segments by asset class, orders years, and builds series with tooltip metadata.
+9. Highcharts renders the result.
+10. Refresh uses the query's `refetch()` function.
+
+**Why transform data?** Backend objects describe the business response; Highcharts expects categories and series. A pure transformation function makes this boundary easier to test.
+
+**Project-specific transport:** Requests use the configured GraphQL base URL plus an operation name, rather than assuming every query is sent to one conventional endpoint.
+
+### Shared chart states and export
+
+[src/components/common/ChartContentState/ChartContentState.tsx](src/components/common/ChartContentState/ChartContentState.tsx) centralizes loading, error, empty, and content rendering.
+
+For exports, chart-specific helpers build ExcelJS workbooks, and [src/utils/csvExport.ts](src/utils/csvExport.ts) includes workbook download helpers despite its filename.
+
+The flag `ENABLE_MOCK_DATA_FALLBACK` in [src/constants/app.constants.ts](src/constants/app.constants.ts) is currently `false`. Its documented purpose is an empty-success fallback, not hiding API errors. Mock files existing in the repository do not mean every chart displays mocks by default.
+
+## 15. Data Explorer: draft versus applied report configuration
+
+[src/pages/DataExplorer/DataExplorer.tsx](src/pages/DataExplorer/DataExplorer.tsx) provides a multi-step workflow:
+
+**Define report → configure report → choose data filters → inspect preview**
+
+Important supporting files:
+
+- [src/pages/DataExplorer/components/Workflow.tsx](src/pages/DataExplorer/components/Workflow.tsx).
+- [src/pages/DataExplorer/hooks/useReportConfigOptions.ts](src/pages/DataExplorer/hooks/useReportConfigOptions.ts).
+- [src/pages/DataExplorer/hooks/useFundFilterOptions.ts](src/pages/DataExplorer/hooks/useFundFilterOptions.ts).
+- [src/pages/DataExplorer/utils/reportRequest.ts](src/pages/DataExplorer/utils/reportRequest.ts).
+- [src/store/slices/dataExplorerConfigurationSlice.ts](src/store/slices/dataExplorerConfigurationSlice.ts).
+
+### State model
+
+- `reportRequest`: Current request being assembled from the user's selections.
+- `appliedReportRequest`: Snapshot of the last applied request.
+- `applyReportRequest()`: Copies the draft into the applied snapshot.
+- An inequality between the draft and applied snapshots marks the preview out of date.
+
+Think of it like editing search filters before pressing Apply.
+
+### What is integrated and what is not?
+
+- Configuration and fund-filter lookup options are API-backed.
+- The preview grid is generated from sample rows and explicitly displays “Sample data.”
+- The refresh overlay currently applies a Redux snapshot; that is not proof of an executed report-generation API request.
+- Report ID `1` uses bundled saved-report sample configuration, not a general saved-report fetch.
+- The Save dialog's confirm callback currently closes the dialog; it does not establish backend persistence.
+- The current report-kind constant is fund; other column definitions do not mean every report kind is available.
+
+**Interview description:** “The reporting UI assembles typed configuration and tracks draft versus applied settings. The current preview and saved-report example are sample-backed.”
+
+## 16. My Reports, User Settings, and onboarding
+
+### My Reports
+
+[src/pages/MyReports/MyReports.tsx](src/pages/MyReports/MyReports.tsx) starts with hardcoded report entries and maintains its list in local React state.
+
+Search and report actions have frontend behavior, and report links open Data Explorer. These interactions are not evidence of backend persistence. In particular, do not say this is already a complete server-backed saved-report system.
+
+### User Settings
+
+[src/pages/UserSettings/UserSettings.tsx](src/pages/UserSettings/UserSettings.tsx) initializes identity fields from Redux and preference fields from defaults.
+
+- First and last names are locally editable.
+- Email is disabled.
+- Preference changes update local form state.
+- A timer simulates the saving/saved indicator.
+- Reset restores initial values.
+
+There is no demonstrated save API in this component. A “Saved” label alone is not proof of persistence.
+
+### Onboarding
+
+The repository retains onboarding UI, but [src/routes/Router.tsx](src/routes/Router.tsx) comments out the old gate and states onboarding now runs in the root app. Do not describe the retained page as an active core route.
+
+## 17. Runtime configuration and authentication
+
+[src/shared/config/configService.ts](src/shared/config/configService.ts) lazily loads [public/uicore.config.json](public/uicore.config.json) and caches the result and in-flight loading promise.
+
+It resolves:
+
+- `VITE_API_BASE_URL`: REST backend base.
+- `VITE_GRAPHQL_URL`: GraphQL backend base.
+
+If the runtime fetch fails or a value still has an unresolved deployment placeholder, it falls back to Vite environment values.
+
+See [docs/RUNTIME_CONFIG.md](docs/RUNTIME_CONFIG.md) for additional deployment context.
+
+**Why runtime config?** It supports selecting environment endpoints without embedding every choice into the JavaScript build, subject to the deployment process.
+
+Both API transports use the shared token requirement in [src/shared/api/requireAccessToken.ts](src/shared/api/requireAccessToken.ts). Starting the local frontend does not supply a valid user, token, or reachable backend automatically.
+
+**Security note:** Browser-delivered configuration is public to the browser user. Never put secrets in frontend runtime config, source code, examples, or logs. The existing local-storage fallback is an implementation fact, not a recommendation to copy that storage design to every application.
+
+## 18. Styling, theme, and reusable UI
+
+Theme state starts from the document's theme setting and can change through the host event bus.
+
+- `App` places the active theme on its root element.
+- [src/theme/highchartsTheme.ts](src/theme/highchartsTheme.ts) applies chart-specific theme configuration.
+- SCSS modules scope component classes.
+- Shared CSS variables provide design-system colors and measurements.
+- [src/utils/themeRoot.ts](src/utils/themeRoot.ts) helps portal-based controls resolve the themed container.
+
+This matters because a dialog rendered outside a themed subtree may otherwise use the wrong visual variables.
+
+When studying dialogs, look separately at visibility, form validation, submission state, error feedback, and keyboard/focus behavior. Do not assume every dialog implements those concerns identically.
+
+## 19. Testing, development, and build
+
+### Testing
+
+- Vitest configuration is in [vite.config.ts](vite.config.ts).
+- Tests run in jsdom with setup from [src/setupTests.ts](src/setupTests.ts).
+- [src/utils/testUtils.tsx](src/utils/testUtils.tsx) provides Redux-aware rendering helpers.
+- Apollo-driven tests may need `MockedProvider` in addition to Redux.
+- Chart tests often mock the rendering library so tests can focus on requests, transformations, and state handling.
+
+For a complete feature, identify tests for loading, success, empty results, failure, user interactions, and permissions or validation where relevant. Not every existing feature necessarily covers every state.
+
+Generated coverage reports describe the execution that produced them; they are not proof that the current working tree passes tests.
+
+### Development and checks
+
+The scripts in [package.json](package.json) include `dev`, `dev-qa`, `dev-RootApp`, `check-types`, `build`, `test:run-coverage`, and `lint`.
+
+- Vite is configured for port 5178.
+- Hosted development also depends on the external root application's setup.
+- Private dependencies require the organization's registry configuration and access.
+- [README.md](README.md) contains setup guidance, but some instructions refer to older/template workspace layouts. Prefer current entry files, scripts, and Vite configuration when those disagree.
+
+The build/PR workflow is defined in [.github/workflows/ui-build.yml](.github/workflows/ui-build.yml), and release deployment configuration is in [.github/workflows/release-deploy.yml](.github/workflows/release-deploy.yml). Reading their definitions does not establish the latest CI status.
+
+No application build, test suite, or authenticated browser workflow was run to produce this walkthrough; it is a source-based explanation.
+
+## 20. Practical debugging map
+
+| Symptom | Start investigating |
+| --- | --- |
+| Nothing renders | Correct entry mode, root element, host lifecycle, browser errors |
+| Administrative page shows spinner | Has the host supplied `loggedInUser`? |
+| Administrative page shows 403 | Numeric role and route allow-list |
+| Super Admin lists do not load | Initial client context and `CLIENT_CHANGE` event |
+| Send remains disabled | Client lookup loading, resolved client, accepted domains, email validity |
+| Requests fail before reaching backend | Token requirement and resolved runtime config |
+| Request reaches wrong URL | REST/GraphQL base config and operation-name routing |
+| Chart query succeeds but chart is empty | Response shape, selected lookup ID, transformation, empty-state checks |
+| Chart dropdown change looks stale | Local selection, derived variables, Apollo cache/request state |
+| Deleted item reappears | Local state reconciliation and server-page refetch |
+| Report preview does not fetch new results | Current sample-preview implementation and applied snapshot behavior |
+| Settings show saved but reset later | Current local-only form and simulated save status |
+
+Use request metadata and redacted diagnostics. Do not print access tokens or sensitive user data while debugging.
+
+## 21. Seven-day study plan
+
+### Day 1: Product and boundaries
+
+Read sections 1–5. Explain who uses the application and what belongs to the host, core UI, and backend.
+
+### Day 2: Startup and routing
+
+Trace both entry paths into `App`, then follow one URL to its page. Explain lazy loading and the hosted role guards.
+
+### Day 3: Shared state and API infrastructure
+
+Read the store, one slice, the config service, Axios, and Apollo transport. Explain why local state, Redux, and Apollo coexist.
+
+### Day 4: Invitations end to end
+
+Follow the files in section 11. Draw the client/domain/payload/response flow and read its tests.
+
+### Day 5: One chart end to end
+
+Follow Capital Deployed from dropdown to query to transformation to chart and export. Explain loading, error, empty, and refresh paths.
+
+### Day 6: Reporting and remaining pages
+
+Explain draft versus applied configuration. Identify exactly which report/settings behaviors are API-backed and which are sample/local.
+
+### Day 7: Explain without reading
+
+Give a 60-second introduction, a five-minute architecture explanation, and a ten-minute walkthrough of one actual contribution. Check each claim against the code.
+
+## 22. Self-check questions
+
+Understanding is strong when you can answer these without memorizing file contents:
+
+1. What business problem does this application address?
+2. Why is it a microfrontend rather than a standalone full-stack system?
+3. How do standalone and hosted startup differ?
+4. What information does the host provide?
+5. Which state belongs in React, Redux, and Apollo?
+6. Why are both REST and GraphQL used in the current implementation?
+7. How do requests get their URL and token?
+8. What happens when the host changes the selected client?
+9. Which roles can open Manage Users and Client Environment?
+10. Where do allowed invitation domains come from?
+11. How does list scope differ from invitation target selection?
+12. How does a chart dropdown become GraphQL variables?
+13. Why is an API-to-chart transformation needed?
+14. What happens after a user is deleted or an invitation is sent?
+15. What is the difference between draft and applied report settings?
+16. Which visible features are not backend-persisted yet?
+17. How would you test loading, failure, and invalid input?
+18. What work did you personally deliver, and how can you demonstrate it?
+
+## 23. Interview-ready project summary
+
+> “The project is a React and TypeScript microfrontend for private-markets analytics and self-service administration. The host supplies shared context such as the logged-in user, access token, selected client, and theme events. Our module owns the dashboard, report-configuration UI, and user/client administration pages. Redux Toolkit manages shared context and workflow state, Apollo handles GraphQL chart queries, and Axios services handle REST operations. Highcharts provides visualizations, and Kendo React supplies enterprise controls. My contribution was **[actual feature]**, where I handled **[specific implementation, edge cases, and tests]**.”
+
+Do not claim ownership of the entire application, an unverified backend stack, complete report persistence, or unmeasured performance improvements.
+
+### Related preparation material
+
+- [PROJECT_INTERVIEW_GUIDE.md](PROJECT_INTERVIEW_GUIDE.md).
+- [CONTRIBUTIONS_AND_ARTIFACTORY_GUIDE.md](CONTRIBUTIONS_AND_ARTIFACTORY_GUIDE.md).
+- [MERN_STACK_INTERVIEW_GUIDE.md](MERN_STACK_INTERVIEW_GUIDE.md).
+
+
+/////////////////22222222/////////////////////////
 # Project Understanding and Interview Introduction
 
 ## 1. Brief interview introduction
