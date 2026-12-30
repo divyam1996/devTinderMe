@@ -1,0 +1,612 @@
+# MERN Stack Interview Preparation Guide
+
+**MERN = MongoDB + Express.js + React + Node.js.**
+
+This guide covers common interview topics, not every possible question. Prepare in three layers:
+
+1. **Fundamentals:** Explain how each technology works.
+2. **Practical implementation:** Build APIs, forms, authentication, and database queries.
+3. **Project discussion:** Explain your actual contributions, decisions, testing, and challenges.
+
+Your current project provides examples for React, TypeScript, Redux Toolkit, API integration, charts, and user-management workflows. Do not claim MongoDB or Express experience on this project unless you actually used them.
+
+## Contents
+
+- [1. JavaScript](#1-javascript)
+- [2. React](#2-react)
+- [3. Node.js and Express.js](#3-nodejs-and-expressjs)
+- [4. MongoDB](#4-mongodb)
+- [5. APIs and full-stack integration](#5-apis-and-full-stack-integration)
+- [6. Testing and production readiness](#6-testing-and-production-readiness)
+- [7. Questions about your current project](#7-questions-about-your-current-project)
+- [8. Coding exercises](#8-coding-exercises)
+- [9. Four-week preparation plan](#9-four-week-preparation-plan)
+
+## 1. JavaScript
+
+### 1. What is the difference between var, let, and const?
+
+- `var` is function-scoped and allows redeclaration.
+- `let` is block-scoped and allows reassignment.
+- `const` is block-scoped and prevents reassignment of the variable.
+- Objects declared with `const` can still have their properties modified.
+
+**Interview answer:**
+
+> “I use const by default and let when reassignment is needed. I avoid var because its function scope and redeclaration behavior can cause confusion.”
+
+### 2. What is hoisting?
+
+JavaScript creates bindings before executing a scope.
+
+- `var` is initialized to `undefined`.
+- Function declarations are available before their declaration.
+- `let` and `const` cannot be accessed before initialization because they are in the **temporal dead zone**.
+
+### 3. What is a closure?
+
+A closure allows a function to retain access to variables from its lexical scope, even after the outer function finishes.
+
+**Uses:** Private state, callbacks, function factories, and event handlers.
+
+**React connection:** A callback can capture an older state value, causing a stale closure.
+
+### 4. What is the difference between == and ===?
+
+- `==` compares after type coercion.
+- `===` compares without type coercion.
+
+Prefer `===` for predictable comparisons.
+
+### 5. What is the difference between synchronous and asynchronous execution?
+
+- Synchronous code executes sequentially on the current call stack.
+- Asynchronous operations can complete later without blocking the current execution.
+
+Declaring a function `async` does not move CPU-intensive work to another thread.
+
+### 6. Explain the event loop.
+
+The event loop coordinates execution of queued work when the current call stack finishes.
+
+In a typical browser example:
+
+1. Synchronous code executes.
+2. Promise callbacks and other microtasks execute.
+3. A subsequent task, such as a timer callback, executes.
+
+Node.js has additional event-loop phases and scheduling details.
+
+### 7. What are promises and async/await?
+
+A promise represents an operation that can be pending, fulfilled, or rejected.
+
+`async`/`await` makes promise-based code easier to read. An `async` function always returns a promise.
+
+Handle failures using `try/catch` or promise rejection handlers.
+
+### 8. Compare promise combinators.
+
+| Method | Behavior |
+| --- | --- |
+| `Promise.all()` | Resolves when all fulfill; rejects on the first rejection |
+| `Promise.allSettled()` | Waits for every promise and returns each outcome |
+| `Promise.race()` | Settles with the first promise to settle |
+| `Promise.any()` | Fulfills with the first fulfillment; rejects if all reject |
+
+**Follow-up:** `Promise.all()` does not automatically cancel other operations after a rejection.
+
+### 9. What is the difference between debounce and throttle?
+
+- **Debounce:** Execute after calls stop for a specified duration. Useful for search inputs.
+- **Throttle:** Limit execution frequency. Useful for scroll or resize events.
+
+### 10. What is a shallow copy versus a deep copy?
+
+A shallow copy creates a new outer object but shares nested references.
+
+A deep copy also copies supported nested values. `structuredClone()` supports many built-in types, but not functions and every possible object.
+
+**React connection:** Avoid mutating nested state through shared references.
+
+## 2. React
+
+### 11. What is React?
+
+React is a library for building user interfaces using reusable components and declarative rendering.
+
+You describe what the UI should look like for a given state, and React updates the rendered output.
+
+### 12. What are props and state?
+
+- **Props:** Inputs passed to a component.
+- **State:** Component-owned data that changes over time.
+
+Both should be treated as immutable snapshots during rendering.
+
+### 13. What causes a component to re-render?
+
+Common causes include:
+
+- Its state changes.
+- Its parent renders.
+- A consumed context value changes.
+- A subscribed external-store value changes.
+
+A re-render does not necessarily mean React changes the DOM.
+
+### 14. What is the virtual DOM?
+
+It is a common term for React's in-memory representation of UI elements.
+
+React compares rendering results during reconciliation and commits necessary changes to the host environment.
+
+Avoid claiming it is always faster than direct DOM manipulation.
+
+### 15. Why are keys required in lists?
+
+Keys help React identify items across insertions, deletions, and reordering.
+
+Use stable identifiers from the data. Array indexes can cause incorrect state association when list order changes.
+
+### 16. What is useEffect() used for?
+
+`useEffect()` synchronizes a component with external systems.
+
+Examples:
+
+- Event subscriptions.
+- Timers.
+- Browser APIs.
+- Network synchronization when not handled by a data-fetching library.
+
+Do not use an effect for a value that can be calculated directly during rendering.
+
+### 17. How does the dependency array work?
+
+- No array: The effect runs after each committed render.
+- `[]`: The effect runs after mounting and cleans up on unmount.
+- `[value]`: It also reruns when `value` changes.
+
+In development Strict Mode, React performs an extra setup-and-cleanup cycle to help expose bugs.
+
+### 18. What is effect cleanup?
+
+Cleanup releases resources created by an effect.
+
+Examples:
+
+- Remove event listeners.
+- Clear timers.
+- Unsubscribe from connections.
+- Abort a request or prevent an outdated response from updating state.
+
+Cleanup runs before the next applicable setup and when the component unmounts.
+
+### 19. What is the difference between useRef() and useState()?
+
+- `useState()` stores data used for rendering and schedules a re-render when updated.
+- `useRef()` stores a mutable value without scheduling a re-render.
+
+Use refs for DOM references, timer IDs, and mutable values not directly displayed.
+
+### 20. Compare React.memo(), useMemo(), and useCallback().
+
+| API | Purpose |
+| --- | --- |
+| `React.memo()` | Can skip component rendering when props are unchanged |
+| `useMemo()` | Caches a calculation result |
+| `useCallback()` | Caches a function reference |
+
+Use them for measured performance problems or required reference stability, not automatically everywhere.
+
+### 21. What is a controlled component?
+
+A controlled input receives its value from React state and updates it through an event handler.
+
+An uncontrolled input keeps its current value in the DOM, usually accessed through a ref.
+
+### 22. What is prop drilling? How do you avoid it?
+
+Prop drilling means passing data through intermediate components that do not need it.
+
+Options include component composition, Context, and a state-management library.
+
+Choose based on scope and update patterns rather than moving all state globally.
+
+### 23. Context versus Redux?
+
+- **Context:** Shares values through a component tree.
+- **Redux:** Provides structured state updates, selectors, middleware, and debugging tools.
+
+Context is not inherently a full replacement for Redux. Redux is not necessary for every application.
+
+### 24. What is RTK Query?
+
+RTK Query is Redux Toolkit's data-fetching and caching solution.
+
+It provides:
+
+- Query and mutation hooks.
+- Request lifecycle state.
+- Shared caching.
+- Cache invalidation.
+- Configurable refetching.
+
+**Project connection:** Explain a real API integration, its loading/error handling, and how cached data is refreshed.
+
+### 25. How do you optimize a React application?
+
+Start by measuring with profiling tools. Then consider:
+
+- Keep state close to where it is used.
+- Avoid unnecessary effects and expensive rendering work.
+- Use stable keys.
+- Virtualize large lists.
+- Split code by route or feature.
+- Memoize where profiling justifies it.
+- Optimize API payloads and caching.
+
+## 3. Node.js and Express.js
+
+### 26. What is Node.js?
+
+Node.js is a JavaScript runtime built on V8.
+
+It is well suited to I/O-heavy applications such as APIs, streaming services, and real-time applications.
+
+### 27. Is Node.js single-threaded?
+
+JavaScript normally executes on one main thread per Node.js instance.
+
+However, Node.js uses operating-system facilities and a worker pool for certain operations. Worker threads can execute JavaScript in parallel.
+
+**Key point:** CPU-heavy work can block the main thread.
+
+### 28. What is Express.js?
+
+Express is a minimal web framework for Node.js that provides routing and middleware for HTTP applications.
+
+### 29. What is middleware?
+
+Middleware participates in the request-response pipeline.
+
+It can:
+
+- Read or modify a request.
+- Validate input.
+- Authenticate users.
+- Send a response.
+- Pass control using `next()`.
+
+**Order matters.**
+
+### 30. How do you handle errors in Express?
+
+Use centralized error-handling middleware with the signature `(err, req, res, next)`.
+
+Return consistent responses and avoid exposing stack traces or sensitive internals in production.
+
+**Version detail:** Express 5 automatically forwards rejected promises from returned async handlers. Express 4 commonly requires explicit forwarding or a wrapper.
+
+### 31. Authentication versus authorization?
+
+- **Authentication:** Who are you?
+- **Authorization:** What are you allowed to do?
+
+Hiding a button in React is not authorization. The backend must enforce permission checks.
+
+### 32. What is CORS?
+
+CORS is a browser-enforced mechanism that controls whether frontend JavaScript can access responses from another origin.
+
+It is not authentication and does not prevent non-browser clients from calling an API.
+
+### 33. How should passwords be stored?
+
+Store passwords using an established password-hashing library, typically using Argon2id with appropriate settings.
+
+Never store plaintext passwords or implement your own password-hashing scheme. Use unique salts as provided by the library.
+
+### 34. How do you secure an Express API?
+
+Discuss:
+
+- HTTPS.
+- Authentication and resource-level authorization.
+- Schema-based input validation.
+- Request-body limits.
+- Rate limiting.
+- Secure cookie settings where applicable.
+- Restricted CORS configuration.
+- Safe error responses.
+- Dependency maintenance.
+- Logs that exclude secrets.
+- CSRF protection when authentication relies on automatically attached cookies.
+
+## 4. MongoDB
+
+### 35. What is MongoDB?
+
+MongoDB is a document database that stores BSON documents in collections.
+
+It supports flexible document structures, indexes, aggregation pipelines, and transactions.
+
+Flexible schema does not mean data modeling and validation are unnecessary.
+
+### 36. MongoDB versus a relational database?
+
+| MongoDB | Relational database |
+| --- | --- |
+| Document-oriented model | Table-oriented model |
+| Often embeds related data | Often normalizes related data |
+| Supports references and `$lookup` | Supports relational joins |
+| Supports transactions | Supports transactions |
+| Flexible document structure | Typically explicitly defined schemas |
+
+Choose based on access patterns, relationships, consistency needs, and operational requirements, not “NoSQL is always faster.”
+
+### 37. Embedding versus referencing?
+
+**Embed when:**
+
+- Related data is usually read together.
+- The relationship is bounded.
+- Updating the data together is useful.
+
+**Reference when:**
+
+- Related data grows independently.
+- It is shared by many documents.
+- Embedding would create excessive duplication or large documents.
+
+### 38. What is an index?
+
+An index helps MongoDB locate matching data without scanning every document.
+
+Trade-offs include additional storage, more work during writes, and maintenance overhead.
+
+Design indexes around actual filters and sort patterns. Verify behavior using query plans.
+
+### 39. What is a compound index?
+
+An index involving multiple fields.
+
+Field order matters. An index on `{ clientId: 1, createdAt: -1 }` can support queries scoped to a client and sorted by creation time, depending on the complete query.
+
+### 40. What is an aggregation pipeline?
+
+A sequence of stages that transforms and analyzes documents.
+
+Common stages:
+
+- `$match`: Filter.
+- `$group`: Aggregate.
+- `$project`: Shape fields.
+- `$sort`: Sort.
+- `$lookup`: Join related data.
+- `$limit`: Limit output.
+
+### 41. What is Mongoose?
+
+Mongoose is an object-document mapper for MongoDB.
+
+It provides schemas, casting, validation, middleware, and model APIs.
+
+Mongoose validation does not replace API input validation or database-level constraints.
+
+### 42. Is unique: true a Mongoose validator?
+
+No. It declares an intended unique index.
+
+The index must exist in MongoDB, and the application must handle duplicate-key errors.
+
+### 43. What is atomicity in MongoDB?
+
+A write affecting one document is atomic.
+
+Use transactions when an operation requires atomic changes across multiple documents. Transactions add cost and do not replace good data modeling.
+
+### 44. Offset pagination versus cursor pagination?
+
+- **Offset:** Straightforward, but large offsets can be inefficient and concurrent changes can shift results.
+- **Cursor:** Uses a stable ordering boundary to retrieve the next page.
+
+Cursor pagination generally works well for large or frequently changing datasets. Include a unique tie-breaker in the ordering.
+
+## 5. APIs and full-stack integration
+
+### 45. Compare common HTTP methods.
+
+| Method | Typical purpose |
+| --- | --- |
+| `GET` | Retrieve a representation |
+| `POST` | Create a resource or process an operation |
+| `PUT` | Create or replace the state of a target resource |
+| `PATCH` | Apply partial changes |
+| `DELETE` | Remove a resource |
+
+`GET`, `PUT`, and `DELETE` are idempotent by defined semantics. `POST` and `PATCH` are not inherently idempotent.
+
+Idempotency means repeating the same request has the same intended server-side effect as making it once; responses do not need to be identical.
+
+### 46. Which HTTP status codes should you know?
+
+- `200`: Success.
+- `201`: Created.
+- `204`: Success without response content.
+- `400`: Invalid request.
+- `401`: Missing or invalid authentication.
+- `403`: Request refused, commonly due to insufficient permission.
+- `404`: Resource not found.
+- `409`: Conflict.
+- `429`: Too many requests.
+- `500`: Unexpected server failure.
+
+### 47. Explain the complete request flow in MERN.
+
+> “A user interacts with React, which sends an HTTP request to an Express API running on Node.js. Middleware handles concerns such as authentication and input validation. The application performs business logic and reads or writes MongoDB. The API returns a response, and React updates its loading, success, empty, or error state.”
+
+### 48. How do you prevent duplicate submissions?
+
+Use multiple layers:
+
+- Disable the submit action while pending.
+- Track request state.
+- Enforce appropriate database constraints.
+- Use backend idempotency mechanisms for operations that require them.
+
+Frontend prevention alone is insufficient.
+
+### 49. How do you handle partial failure when inviting multiple users?
+
+Return or process a result for each invitation.
+
+The UI should:
+
+- Identify successful invitations.
+- Explain failed invitations.
+- Preserve failed entries for correction.
+- Retry only failed items where appropriate.
+- Avoid duplicate successful invitations.
+
+Whether the operation should be all-or-nothing depends on product requirements. Describe the actual API contract rather than assuming this project uses a particular partial-failure design.
+
+### 50. REST versus GraphQL?
+
+- **REST:** Commonly exposes resource-oriented endpoints.
+- **GraphQL:** Exposes a typed schema through which clients request selected fields.
+
+GraphQL can reduce unnecessary response fields, but requires careful authorization, query-cost controls, error handling, and backend query optimization.
+
+**Project connection:** Explain how dashboard filters become GraphQL variables and how response data becomes chart data, if you worked on that flow.
+
+## 6. Testing and production readiness
+
+### 51. Unit versus integration versus end-to-end testing?
+
+- **Unit:** Tests a focused piece of logic.
+- **Integration:** Tests cooperating parts.
+- **End-to-end:** Tests a user workflow across the running system.
+
+The exact boundaries vary by team. Explain what is included and mocked in your tests.
+
+### 52. What should you test in a React API-driven component?
+
+Cover:
+
+- Loading.
+- Success.
+- Empty data.
+- Error.
+- User interactions.
+- Permission-dependent behavior.
+- Relevant edge cases.
+
+Prefer tests based on observable behavior rather than internal component details.
+
+### 53. How do you test an Express API?
+
+Use a test runner and an HTTP testing library such as Supertest.
+
+Verify status codes, response bodies, validation, authentication and authorization, database effects, and failure handling.
+
+Use isolated test data and avoid production databases.
+
+### 54. How do you manage environment configuration?
+
+Keep secrets on the server or in an approved secret-management system.
+
+**Anything delivered to a browser, including frontend environment variables and runtime configuration, is visible to users.**
+
+Frontend configuration can contain public API URLs, not database passwords or private credentials.
+
+### 55. How do you investigate a slow application?
+
+Measure before changing code:
+
+1. Inspect browser network timings and rendering.
+2. Check server latency and resource usage.
+3. Identify slow database queries.
+4. Inspect query plans and indexes.
+5. Check payload size and repeated requests.
+6. Apply a targeted fix and measure again.
+
+## 7. Questions about your current project
+
+Prepare these especially well:
+
+| Question | What your answer should cover |
+| --- | --- |
+| What does your application do? | Private-markets analytics, reporting, data exploration, and administration |
+| What did you personally implement? | Specific work you can demonstrate, not ownership of the entire application |
+| Why React and TypeScript? | Component reuse, typed contracts, maintainability |
+| Why Redux Toolkit or RTK Query? | Shared state, request lifecycle, caching, invalidation |
+| How does invitation validation work? | Client-specific allowed domains and backend enforcement |
+| How do charts receive data? | Filters → query variables → API response → transformation → chart |
+| How do you handle errors? | Field validation, API errors, page-level failures, and appropriate feedback |
+| What did you test? | Real scenarios and regressions you covered |
+| What was a difficult bug? | Symptoms, investigation, root cause, fix, regression test |
+| What is Artifactory used for? | Dependency distribution, not business API requests |
+
+### A safe project introduction
+
+> “I work on the frontend of a private-markets analytics and self-service application. It includes dashboards, reporting, data exploration, and administrative workflows such as managing users and invitations. My responsibilities include **[your actual responsibilities]**, API integration, state handling, and testing. One feature I can explain in detail is **[a feature you worked on]**.”
+
+For contribution answers, use:
+
+**Problem → Your responsibility → Implementation → Edge cases → Testing → Outcome**
+
+Only include results or metrics you can substantiate.
+
+See also:
+
+- [Project interview guide](PROJECT_INTERVIEW_GUIDE.md).
+- [Contribution examples and Artifactory guide](CONTRIBUTIONS_AND_ARTIFACTORY_GUIDE.md).
+
+## 8. Coding exercises
+
+### JavaScript
+
+1. Remove duplicates from an array.
+2. Count character frequency.
+3. Group objects by a property.
+4. Flatten a nested array.
+5. Implement debounce.
+6. Explain asynchronous execution order.
+7. Fetch independent resources concurrently and handle failures.
+
+### React
+
+1. Searchable, paginated list.
+2. Validated invitation form.
+3. Debounced search with stale-response protection.
+4. Reusable modal with keyboard support.
+5. API-driven table with loading, empty, and error states.
+
+### Backend and database
+
+1. CRUD API with validation.
+2. Authentication and role-based authorization.
+3. Cursor-paginated endpoint.
+4. Duplicate-email handling with a unique index.
+5. Aggregation for counts grouped by category.
+6. Integration tests for permissions and failure cases.
+
+## 9. Four-week preparation plan
+
+| Week | Focus |
+| --- | --- |
+| 1 | JavaScript fundamentals, asynchronous behavior, coding exercises |
+| 2 | React, hooks, TypeScript, Redux Toolkit, component testing |
+| 3 | Node.js, Express, MongoDB, API design, authentication |
+| 4 | Full-stack practice, debugging, project explanations, mock interviews |
+
+### Daily routine
+
+- **30 minutes:** Explain concepts aloud.
+- **45 minutes:** Solve one coding exercise.
+- **30 minutes:** Implement or test a practical feature.
+- **15 minutes:** Practise one project answer.
+
+Start with JavaScript and React, where your current project gives you the strongest practical examples. Learn backend concepts alongside a small hands-on MERN application so your answers go beyond definitions.
