@@ -1,0 +1,683 @@
+# Project Architecture
+
+## Project Overview
+
+This is a single-spa microfrontend shell for the SPCM application. It provides authentication, authorization, user onboarding, runtime configuration, global navigation, shared UI components, application routing, cross-microfrontend communication, and loading/error states.
+
+The main product features are loaded externally as `@snp/NPMDCore`.
+
+```text
+This repository
+└── Root application/shell
+    ├── Authentication
+    ├── Top navigation
+    ├── Side navigation
+    ├── Onboarding
+    ├── Shared components
+    └── Runtime configuration
+
+External microfrontend
+└── @snp/NPMDCore
+    └── Product pages and business logic
+```
+
+## Architecture Diagram
+
+```mermaid
+flowchart TD
+    Browser[Browser]
+    HTML[src/index.ejs]
+    SystemJS[SystemJS and Import Map]
+    Root[@snp/root-config]
+    Config[Config Service]
+    Auth[OIDC Auth Service]
+    API[BFF API]
+    Layout[single-spa-layout]
+    Top[@snp/TopNavBar]
+    Side[@snp/SideNavBar]
+    Core[@snp/NPMDCore]
+    EventBus[Event Bus]
+
+    Browser --> HTML
+    HTML --> SystemJS
+    SystemJS --> Root
+    Root --> Config
+    Root --> Auth
+    Auth --> API
+    Root --> Layout
+    Layout --> Top
+    Layout --> Side
+    Layout --> Core
+    Root --> EventBus
+    Top <--> EventBus
+    Core <--> EventBus
+```
+
+## Technology Stack
+
+| Area | Technology |
+|---|---|
+| Microfrontend framework | `single-spa` |
+| Layout composition | `single-spa-layout` |
+| UI framework | React 18 |
+| React integration | `single-spa-react` |
+| Module loading | SystemJS |
+| Authentication | `oidc-client-ts` / OIDC |
+| Routing | `react-router` |
+| UI controls | Kendo React |
+| Styling | SCSS and CSS modules |
+| Bundling | Webpack 5 |
+| Language | TypeScript |
+| Tests | Jest and Testing Library |
+| Build output | SystemJS bundle |
+
+## Startup Flow
+
+### 1. Browser loads `src/index.ejs`
+
+`src/index.ejs` defines:
+
+- The import map
+- SystemJS loading
+- Page shell dimensions
+- Root layout styling
+- Import-map overrides for development
+- The main entry script
+
+Important registered modules are:
+
+```text
+@snp/root-config
+@snp/NPMDCore
+```
+
+The browser starts by importing:
+
+```js
+System.import('@snp/root-config')
+```
+
+### 2. Runtime configuration is loaded
+
+The root config loads `/config.json` through `ConfigService`.
+
+Configuration includes:
+
+- Application URL
+- API base URL
+- OIDC authority
+- OIDC client ID
+- Login scope
+- Authentication enabled/disabled
+- Support email
+- Footer text
+- Approved domains
+- Sidebar menu configuration
+
+The template is `public/config.template.json`, while deployed values use `public/config.json`.
+
+Configuration validation occurs in `src/configService.ts`. For example:
+
+- Required settings cannot be empty.
+- `IS_SAM_ENABLED` must be `true` or `false`.
+- `SCOPE` must contain `openid`.
+- Sidebar configuration must have the correct shape.
+
+### 3. Authentication is initialized
+
+`AuthService` creates an `oidc-client-ts` `UserManager`.
+
+It supports:
+
+- Authorization Code flow
+- PKCE
+- Silent renewal
+- Sign-in redirects
+- Sign-out redirects
+- Callback handling
+- Signed-out state
+- Shared in-flight silent renewal requests
+- Session and token validation
+
+Authentication callbacks include:
+
+```text
+/callback
+/silentcallback
+/
+```
+
+Callback URLs and logout URLs must belong to the root app origin.
+
+### 4. User access is resolved
+
+After authentication, `init()` obtains:
+
+- Access token
+- OIDC user/profile
+- Application user details from `GET_USER_DETAILS`
+
+The server response determines:
+
+- User role
+- Client association
+- Invitation status
+- Whether onboarding is required
+- Whether the user is authorized
+
+Possible states include:
+
+- Signed out
+- Redirecting to sign-in
+- Authentication callback
+- Pending onboarding
+- Authorized application user
+- Access denied
+- Loading/configuration failure
+- Authentication failure
+
+### 5. Microfrontends are registered
+
+Once initialization succeeds, `registerApps()` is called.
+
+It registers:
+
+- `@snp/TopNavBar`
+- `@snp/SideNavBar`
+- `@snp/NPMDCore`
+
+The shared layout is in `src/microfrontend-layout.html`.
+
+```html
+<single-spa-router>
+  <div class="root-shell">
+    <div class="root-shell__topnav">
+      <application name="@snp/TopNavBar"></application>
+    </div>
+
+    <div class="root-shell__body">
+      <div class="root-shell__sidenav">
+        <application name="@snp/SideNavBar"></application>
+      </div>
+
+      <main class="root-shell__content">
+        <route default>
+          <application name="@snp/NPMDCore"></application>
+        </route>
+      </main>
+    </div>
+  </div>
+</single-spa-router>
+```
+
+## Main Entry Point
+
+The main entry file is `src/snp-root-config.ts`.
+
+It contains:
+
+- Startup initialization
+- OIDC setup
+- User-access API calls
+- Onboarding handling
+- Microfrontend registration
+- Layout activation
+- Global loading/error screens
+- Prop distribution to microfrontends
+
+The key public operations are:
+
+```ts
+init()
+registerApps()
+```
+
+`init()` is called automatically when the module loads.
+
+## Props Passed to Microfrontends
+
+Every registered application receives common custom props:
+
+```ts
+{
+  auth,
+  eventBus,
+  accessToken,
+  loggedInUser,
+  apiBaseUrl,
+  supportEmail,
+  approvedDomains
+}
+```
+
+This is defined in `registerApps()`.
+
+A core application can therefore access:
+
+- Authentication operations
+- The current access token
+- Logged-in user information
+- The API base URL
+- Support configuration
+- Approved domains
+- The shared event bus
+
+The root owns authentication state and exposes a controlled API rather than the full `AuthService` implementation.
+
+## Authentication Design
+
+### `AuthService`
+
+Located at `src/auth/authService.ts`.
+
+Important methods:
+
+| Method | Purpose |
+|---|---|
+| `initialize()` | Handles callbacks, signed-out state, token recovery, and redirects |
+| `getToken()` | Returns a usable access token |
+| `getUser()` | Retrieves the OIDC user |
+| `isAuthenticated()` | Checks whether the session is usable |
+| `signin()` | Starts interactive login |
+| `logout()` | Starts logout |
+| `clearSession()` | Clears local session state |
+| `silentLogin()` | Silently renews the token |
+| `subscribe()` | Reacts to user/session events |
+
+### `AuthApi`
+
+Located at `src/auth/authTypes.ts`.
+
+The API exposed to microfrontends is intentionally small:
+
+```ts
+interface AuthApi {
+  readonly enabled: boolean;
+  getToken(): Promise<string | null>;
+  getUser(): Promise<User | null>;
+  isAuthenticated(): Promise<boolean>;
+  signin(): Promise<void>;
+  logout(): Promise<void>;
+  subscribe(listener: (user: User | null) => void): () => void;
+}
+```
+
+This prevents child applications from depending directly on `oidc-client-ts` internals.
+
+## Navigation
+
+### Top Navigation
+
+Top navigation is implemented in:
+
+- `src/topnavbar/TopNavBar.tsx`
+- `src/topnavbar/TopNavBar.module.scss`
+- `src/topnavbar/lifecycles.tsx`
+
+It provides:
+
+- Application branding
+- Dark/light theme switching
+- Super-admin client selection
+- User settings navigation
+- Logout
+- Toast rendering
+
+The client dropdown is visible only for super administrators.
+
+When a client is selected:
+
+```ts
+window.NPMD_SELECTED_CLIENT_ID = selectedId
+eventBus.emit('CLIENT_CHANGE', { clientId })
+```
+
+This gives the core application access to selected-client context without routing through React props.
+
+### Side Navigation
+
+Side navigation is implemented in:
+
+- `src/sidenavbar/SideNavBar.tsx`
+- `src/sidenavbar/navItems.ts`
+- `src/sidenavbar/roleService.ts`
+- `src/sidenavbar/SidebarLink.tsx`
+
+Navigation items are filtered by role:
+
+```text
+User
+├── Overview
+├── Data Explorer
+└── My Reports
+
+Administrator
+├── User-level routes
+└── Manage Users
+
+Super Admin
+├── User-level routes
+├── Manage Users
+└── Client Environment
+```
+
+Runtime `SIDEBAR_MENU` configuration can enable or disable routes and override labels.
+
+The role service supports:
+
+- Role-by-user-ID mapping
+- Local/session storage fallback
+- Optional server role lookup
+- Runtime role updates
+- Subscriber notifications
+
+## Routing
+
+Routing is handled at two levels:
+
+1. `single-spa` layout routing determines whether `@snp/NPMDCore` is mounted.
+2. The core application's router handles internal application pages.
+
+The root shell uses React Router inside the sidebar for link behavior.
+
+Main routes include:
+
+```text
+/spcm-core
+/spcm-core/data-explorer
+/spcm-core/my-reports
+/spcm-core/manage-users
+/spcm-core/client-environment
+/spcm-core/user-settings
+```
+
+The default layout route mounts the core application throughout the main content area.
+
+## Cross-Microfrontend Communication
+
+The event bus is in `src/EventService.ts`.
+
+It extends `EventTarget` and provides these typed event names:
+
+| Event | Purpose |
+|---|---|
+| `TOKEN_RENEW` | Notify that the access token was renewed |
+| `THEME_CHANGE` | Notify that the theme changed |
+| `CLIENT_CHANGE` | Notify that the selected client changed |
+| `CLIENT_LIST_CHANGE` | Request a refresh of the client list |
+
+The bus supports:
+
+```ts
+eventBus.emit(name, payload)
+eventBus.on(name, callback)
+eventBus.off(name, callback)
+```
+
+It is intended for transient application-wide signals. It is not a state store or API cache.
+
+## API Layer
+
+The API helper is `src/apiService.ts`.
+
+`apiRequest()`:
+
+- Builds an API URL from the runtime base URL
+- Adds `Accept: application/json`
+- Adds custom headers
+- Adds bearer authentication
+- Performs the `fetch`
+
+Example:
+
+```ts
+apiRequest(baseUrl, endpoint, {
+  token,
+  method: 'PUT',
+  body: JSON.stringify(values),
+})
+```
+
+No central React Query or Redux-style API cache exists in this shell. API calls are primarily made directly from the relevant shell components.
+
+## Shared UI Components
+
+Reusable components are under `src/common/`:
+
+- `ActionButton`
+- `Checkbox`
+- `DatePicker`
+- `Dropdown`
+- `Footer`
+- `Spinner`
+- `TextArea`
+- `ToastHost`
+
+Additional feature areas include:
+
+- `ErrorPage`
+- `Onboarding`
+- `topnavbar`
+- `sidenavbar`
+- `assets`
+
+Global Kendo and theme styles are in:
+
+```text
+src/styles/
+├── KendoSharedControls.scss
+└── shared/_SP_Kendo_palette.css
+```
+
+## Onboarding Flow
+
+A user with pending invitation status enters onboarding unless they are a super administrator.
+
+The process has two steps:
+
+1. Terms and conditions
+2. User profile setup
+
+`src/Onboarding/Onboarding.tsx` handles:
+
+- Step progression
+- Submission state
+- Toast notifications
+- Duplicate submission protection
+- Completion callback
+
+On completion, the profile is saved through:
+
+```text
+PUT ManageUser
+```
+
+Afterward, the microfrontends are registered and the normal shell is displayed.
+
+## Toast System
+
+The toast service is `src/toastService.ts`.
+
+It uses a module-level external store:
+
+- `useSyncExternalStore`
+- Array of active toasts
+- Subscribe/unsubscribe listener pattern
+- Automatic timeout dismissal
+- Manual dismissal
+
+Example:
+
+```ts
+showToast({
+  message: 'Unable to load clients.',
+  variant: 'error',
+})
+```
+
+Supported variants:
+
+```text
+success
+error
+warning
+info
+```
+
+## Styling and Themes
+
+The root shell CSS is primarily embedded in `src/index.ejs`.
+
+The shell layout is fixed:
+
+```text
+TopNav: 56px height
+SideNav: 240px width
+Main content: remaining viewport
+```
+
+Collapsed side navigation reduces the width to `48px`.
+
+Dark mode is controlled through:
+
+```html
+<html data-theme="dark">
+<body data-theme="dark">
+```
+
+Components use CSS modules and Kendo theme variables. The styling approach is:
+
+- Global shell/layout styles
+- CSS modules for local components
+- Kendo global shared controls
+- CSS variables for theme values
+
+## Tests
+
+Jest configuration is in `jest.config.js`.
+
+Tests use:
+
+- Jest
+- JSDOM
+- Testing Library
+- SCSS module mocking
+
+Important test areas include:
+
+| Area | Coverage |
+|---|---|
+| `authService.test.ts` | OIDC, token renewal, callbacks, logout |
+| `configService.test.ts` | Runtime configuration loading and validation |
+| `snp-root-config.test.ts` | Root initialization and application registration |
+| `TopNavBar.test.ts` | Top navigation behavior |
+| `EventService.test.ts` | Shared event behavior |
+| Component specs | Dropdown, date picker, footer, toast, onboarding |
+
+Run tests:
+
+```powershell
+npm test
+```
+
+## Build and Development
+
+Start the development server:
+
+```powershell
+npm start
+```
+
+It uses port `5000`, enables the local environment, runs `webpack serve`, enables history API fallback, and serves `dist` and `public`.
+
+Create a production build:
+
+```powershell
+npm run build
+```
+
+The build runs:
+
+- Webpack production compilation
+- TypeScript declaration/build processing
+
+Useful scripts:
+
+| Command | Purpose |
+|---|---|
+| `npm start` | Start development server |
+| `npm test` | Run Jest tests |
+| `npm run lint` | Lint source files |
+| `npm run build` | Create production build |
+| `npm run format` | Format files |
+| `npm run check-format` | Check formatting |
+
+## Common Change Locations
+
+| Change | Location |
+|---|---|
+| Add or update API endpoints | `src/constants.ts` |
+| Change runtime settings | `public/config.template.json` |
+| Change authentication behavior | `src/auth/authService.ts` |
+| Change application startup | `src/snp-root-config.ts` |
+| Change shell layout | `src/microfrontend-layout.html` |
+| Change global shell styling | `src/index.ejs` |
+| Change top navigation | `src/topnavbar/TopNavBar.tsx` |
+| Change side navigation | `src/sidenavbar/SideNavBar.tsx` |
+| Change navigation items | `src/sidenavbar/navItems.ts` |
+| Change role logic | `src/sidenavbar/roleService.ts` |
+| Add shared UI behavior | `src/common/` |
+| Change cross-app events | `src/EventService.ts` |
+| Change onboarding | `src/Onboarding/` |
+| Change API calls | `src/apiService.ts` |
+
+## Mental Model
+
+The project is organized around three concerns:
+
+### Root shell
+
+Owns:
+
+- Authentication
+- Runtime configuration
+- Microfrontend orchestration
+- Global navigation
+- User authorization
+- Shared services
+
+### NPMD core microfrontend
+
+Owns:
+
+- Product pages
+- Business workflows
+- Feature routing
+- Core application state
+- Feature-specific API usage
+
+### Shared shell services
+
+Provide:
+
+- Access token
+- Logged-in user
+- Client context
+- Role context
+- Theme events
+- Toast notifications
+- API URL
+- Event bus
+
+A concise startup model is:
+
+```text
+Root config bootstraps
+  -> loads configuration
+  -> authenticates user
+  -> loads user access
+  -> determines role/onboarding
+  -> registers applications
+  -> mounts shell
+  -> passes context to core
+```
